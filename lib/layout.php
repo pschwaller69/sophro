@@ -115,13 +115,16 @@ function asset_version(): string
 function share_button(array $c, string $label = 'Partager', string $class = 'btn btn-share'): string
 {
     $text = trim((string) $c['title'] !== '' ? $c['title'] : excerpt((string) $c['body'], 200));
+    $text = ($text !== '' ? $text . "\n\n" : '') . share_invite();
     return sprintf(
         '<button type="button" class="%s" data-share data-url="%s" data-title="%s" data-text="%s"%s>%s %s</button>',
         h($class),
         h(content_url($c)),
         h(content_label($c)),
         h($text),
-        $c['image'] ? ' data-image="' . h(media_url($c['image'])) . '"' : '',
+        // Image jointe au partage (indispensable pour Instagram) : la photo, ou à défaut la carte carrée avec le texte
+        ' data-image="' . h($c['image'] ? media_url($c['image'])
+            : '/og.php?p=' . (int) $c['id'] . '&format=jpg&v=' . substr(md5((string) ($c['updated_at'] ?? '')), 0, 6)) . '"',
         '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg>',
         h($label)
     );
