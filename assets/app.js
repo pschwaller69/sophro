@@ -148,6 +148,16 @@
 
   const dialog = document.getElementById('share-dialog');
 
+  // Petit message temporaire en bas de l'écran
+  function toast(msg) {
+    let el = document.getElementById('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => el.classList.remove('show'), 8000);
+  }
+
   function openShareMenu({ url, title, text }) {
     const u = encodeURIComponent(url);
     const t = encodeURIComponent(text || title);
@@ -177,7 +187,11 @@
       try {
         const file = files.get(btn);
         if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title: data.title, text: (data.text ? data.text + '\n' : '') + data.url });
+          const full = (data.text ? data.text + '\n' : '') + data.url;
+          // Instagram ne garde que l'image : on met le texte dans le presse-papiers pour le coller en légende.
+          // (pas d'await : Safari exige que navigator.share() suive immédiatement le clic)
+          navigator.clipboard?.writeText(full).then(() => toast('Texte copié : si l’appli ne l’a pas repris (Instagram…), collez-le dans la légende.')).catch(() => {});
+          await navigator.share({ files: [file], title: data.title, text: full });
         } else {
           await navigator.share(data);
         }

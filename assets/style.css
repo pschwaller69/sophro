@@ -236,3 +236,7 @@ body.public .recent a:hover { background: color-mix(in srgb, var(--card) 80%, tr
 .sd-bar { height: 6px; border-radius: 99px; background: var(--bg2); margin: 6px 0 4px; overflow: hidden; }
 .sd-bar span { display: block; height: 100%; background: var(--violet); border-radius: 99px; }
 .sd-detail a { color: inherit; }
+
+/* Message temporaire (ex. « Texte copié ») */
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); width: min(92vw, 420px); padding: 12px 18px; border-radius: 16px; background: var(--ink); color: var(--bg); font-size: .9rem; line-height: 1.4; text-align: center; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 50; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
