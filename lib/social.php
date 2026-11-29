@@ -53,7 +53,7 @@ function post_facebook(array $c): string
 {
     $page = trim((string) setting('fb_page_id'));
     $token = trim((string) setting('fb_token'));
-    $message = social_caption($c) . "\n\n👉 " . content_url($c);
+    $message = social_caption($c) . "\n\n" . share_invite() . "\n👉 " . content_url($c);
     $r = graph_post("$page/photos", ['url' => social_image_url($c), 'caption' => $message, 'access_token' => $token]);
     return 'Facebook : publié (' . ($r['post_id'] ?? $r['id'] ?? '?') . ')';
 }

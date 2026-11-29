@@ -115,6 +115,7 @@ function asset_version(): string
 function share_button(array $c, string $label = 'Partager', string $class = 'btn btn-share'): string
 {
     $text = trim((string) $c['title'] !== '' ? $c['title'] : excerpt((string) $c['body'], 200));
+    $text = ($text !== '' ? $text . "\n\n" : '') . share_invite();
     return sprintf(
         '<button type="button" class="%s" data-share data-url="%s" data-title="%s" data-text="%s"%s>%s %s</button>',
         h($class),
