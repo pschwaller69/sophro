@@ -52,6 +52,25 @@ page_head($meta, 'public');
 </header>
 
 <main class="wrap"<?php if ($c): ?> data-view="<?= (int) $c['id'] ?>" data-view-kind="<?= $isPermalink ? 'link' : 'today' ?>"<?php endif ?>>
+  <aside class="inapp-hint" id="inapp-hint" hidden>
+    <p class="inapp-title">Pour installer l’application</p>
+    <p>Vous êtes dans le navigateur intégré à <span data-inapp-app>Facebook</span>, qui ne permet pas l’installation.
+      Ouvrez plutôt cette page dans <span data-inapp-browser>votre navigateur</span> :</p>
+    <ol class="inapp-steps" data-inapp-os="android" hidden>
+      <li>touchez les trois points <strong>⋮</strong> en haut à droite,</li>
+      <li>puis <strong>Ouvrir dans Chrome</strong> (ou « dans le navigateur »).</li>
+    </ol>
+    <ol class="inapp-steps" data-inapp-os="ios" hidden>
+      <li>touchez les trois points <strong>⋯</strong> (en haut ou en bas à droite),</li>
+      <li>puis <strong>Ouvrir dans le navigateur externe</strong> (ou « dans Safari »).</li>
+    </ol>
+    <div class="inapp-actions">
+      <a class="btn" id="inapp-open" href="/" hidden>Ouvrir dans Chrome</a>
+      <button type="button" class="btn btn-ghost" id="inapp-copy">Copier le lien</button>
+    </div>
+    <p class="muted small" id="inapp-copied" hidden>Lien copié : collez-le dans <span data-inapp-browser>votre navigateur</span>.</p>
+  </aside>
+
   <p class="today-label">
     <?= $isPermalink ? 'Un instant partagé avec vous' : 'L’instant du jour · ' . h(date_fr($today)) ?>
   </p>

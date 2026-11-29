@@ -24,7 +24,43 @@
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const hint = document.getElementById('ios-hint');
-  if (hint && isIOS && !standalone) hint.hidden = false;
+  // Navigateurs intégrés aux applis (Facebook, Instagram, Messenger…) : l'installation y est impossible,
+  // on explique comment rouvrir la page dans Chrome ou Safari.
+  const ua = navigator.userAgent;
+  const inApp = /FBAN|FBAV|FB_IAB|FBIOS|FB4A|Instagram|Messenger|LinkedInApp|Snapchat|TikTok|musical_ly|Bytedance|Pinterest|\bLine\//i.test(ua);
+  if (hint && isIOS && !standalone && !inApp) hint.hidden = false;
+  const inappHint = document.getElementById('inapp-hint');
+  if (inappHint && inApp && !standalone) {
+    const appName = /Instagram/i.test(ua) ? 'Instagram' : /Messenger/i.test(ua) ? 'Messenger'
+      : /FBAN|FBAV|FB_IAB|FBIOS|FB4A/.test(ua) ? 'Facebook' : 'cette application';
+    const browser = isIOS ? 'Safari' : 'Chrome';
+    inappHint.querySelectorAll('[data-inapp-app]').forEach((el) => { el.textContent = appName; });
+    inappHint.querySelectorAll('[data-inapp-browser]').forEach((el) => { el.textContent = browser; });
+    const steps = inappHint.querySelector(`[data-inapp-os="${isIOS ? 'ios' : 'android'}"]`);
+    if (steps) steps.hidden = false;
+    // Bouton direct : Android sait ouvrir Chrome, iOS récent sait ouvrir Safari (sinon les étapes restent là).
+    const url = location.href;
+    const open = document.getElementById('inapp-open');
+    if (open && /android/i.test(ua)) {
+      open.href = 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=' + location.protocol.replace(':', '') + ';package=com.android.chrome;end';
+      open.hidden = false;
+    } else if (open && isIOS) {
+      open.href = url.replace(/^https?:/, 'x-safari-https:');
+      open.textContent = 'Ouvrir dans Safari';
+      open.hidden = false;
+    }
+    document.getElementById('inapp-copy')?.addEventListener('click', async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
+        const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select();
+        try { ok = document.execCommand('copy'); } catch (e2) { /* rien */ }
+        t.remove();
+      }
+      const done = document.getElementById('inapp-copied');
+      if (done) { done.hidden = false; if (!ok) done.textContent = 'Copiez ce lien : ' + url; }
+    });
+    inappHint.hidden = false;
+  }
 
   // --- Mesure d'audience anonyme : « combien de personnes ont vu l'instant » ---
   // Un numéro au hasard propre à l'appareil, gardé sur le téléphone, jamais partagé avec un autre site.
@@ -67,7 +103,7 @@
     if (!notify || !vapid) return;
     const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
     if (!pushOk) {
-      if (isIOS && !standalone) { notify.hidden = false; show('notify-ios'); }
+      if (isIOS && !standalone && !inApp) { notify.hidden = false; show('notify-ios'); }
       return;
     }
     notify.hidden = false;
