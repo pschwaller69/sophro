@@ -310,6 +310,10 @@
       status.textContent = '';
       const data = new FormData(form);
       const original = imgInput?.files[0];
+      const audio = form.querySelector('input[name=audio]')?.files[0];
+      if (audio && audio.size > 64 * 1024 * 1024) {
+        return fail(`Le fichier audio est trop lourd (${Math.round(audio.size / 1048576)} Mo, 64 Mo maximum). Exportez-le en MP3 ou M4A plus léger, ou enregistrez directement avec le bouton « Enregistrer » du micro.`);
+      }
       if (original) {
         btn.textContent = 'Préparation de l’image…';
         try {
@@ -331,8 +335,16 @@
         btn.textContent = 'Envoi en cours…';
         const xhr = new XMLHttpRequest();
         xhr.open('POST', form.getAttribute('action') || location.href);
-        xhr.timeout = 5 * 60 * 1000;
+        // Pas de délai global (un long audio peut mettre plusieurs minutes en 4G) :
+        // on abandonne seulement si plus rien ne part pendant 90 secondes.
+        let stall = null;
+        const watch = () => { clearTimeout(stall); stall = setTimeout(() => { xhr.abort(); slow(); }, 90000); };
+        const slow = () => fail('L’envoi est bloqué depuis 1 min 30 (connexion trop faible ?). Réessayez, de préférence en Wi-Fi : rien n’est perdu.');
+        watch();
+        xhr.upload.onloadend = () => { clearTimeout(stall); stall = setTimeout(() => { xhr.abort(); slow(); }, 150000); };
+        xhr.addEventListener('loadend', () => clearTimeout(stall));
         xhr.upload.onprogress = (e) => {
+          watch();
           if (e.lengthComputable && e.total > 300000) {
             const pct = Math.round((e.loaded / e.total) * 100);
             btn.textContent = pct < 100 ? `Envoi en cours… ${pct} %` : 'Enregistrement…';
@@ -358,7 +370,6 @@
           fail(`Le serveur n’a pas pu enregistrer l’instant (erreur ${xhr.status}). Réessayez ; si cela recommence, essayez avec une autre image.`);
         };
         xhr.onerror = () => fail('La connexion a été interrompue pendant l’envoi. Vérifiez le réseau (Wi-Fi ou 4G) puis cliquez à nouveau sur « Enregistrer » : rien n’est perdu.');
-        xhr.ontimeout = () => fail('L’envoi prend trop de temps (connexion lente ?). Réessayez, de préférence en Wi-Fi.');
         xhr.send(data);
       };
       send(true);
