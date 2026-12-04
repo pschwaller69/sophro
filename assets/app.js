@@ -21,10 +21,90 @@
     deferredPrompt = null;
     installBtn.hidden = true;
   });
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /android/i.test(navigator.userAgent);
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const hint = document.getElementById('ios-hint');
-  if (hint && isIOS && !standalone) hint.hidden = false;
+  // Navigateurs intégrés aux applis (Facebook, Instagram, Messenger…) : l'installation y est impossible,
+  // on explique comment rouvrir la page dans Chrome ou Safari.
+  const ua = navigator.userAgent;
+  const inApp = /FBAN|FBAV|FB_IAB|FBIOS|FB4A|Instagram|Messenger|LinkedInApp|Snapchat|TikTok|musical_ly|Bytedance|Pinterest|\bLine\//i.test(ua);
+
+  // --- « Recevoir l'instant chaque jour » : guide d'installation pas à pas ---
+  const guide = document.getElementById('install-guide');
+  const cta = document.getElementById('daily-cta');
+  const platform = inApp ? 'inapp' : isIOS ? 'ios' : isAndroid ? 'android' : 'desktop';
+  if (guide && !standalone) {
+    guide.querySelectorAll('[data-guide]').forEach((el) => { el.hidden = el.dataset.guide !== platform; });
+    if (cta) cta.hidden = false;
+    document.getElementById('daily-cta-btn')?.addEventListener('click', () => guide.showModal());
+  }
+  const inappHint = document.getElementById('inapp-hint');
+  if (inappHint && inApp && !standalone) {
+    const appName = /Instagram/i.test(ua) ? 'Instagram' : /Messenger/i.test(ua) ? 'Messenger'
+      : /FBAN|FBAV|FB_IAB|FBIOS|FB4A/.test(ua) ? 'Facebook' : 'cette application';
+    const browser = isIOS ? 'Safari' : 'Chrome';
+    inappHint.querySelectorAll('[data-inapp-app]').forEach((el) => { el.textContent = appName; });
+    inappHint.querySelectorAll('[data-inapp-browser]').forEach((el) => { el.textContent = browser; });
+    const steps = inappHint.querySelector(`[data-inapp-os="${isIOS ? 'ios' : 'android'}"]`);
+    if (steps) steps.hidden = false;
+    // La page rouverte dans le navigateur affiche directement la suite du guide (?guide=1).
+    const target = new URL(location.href);
+    target.searchParams.set('guide', '1');
+    const url = target.href;
+    // Bouton direct : Android sait ouvrir Chrome, iOS récent sait ouvrir Safari (sinon les étapes restent là).
+    const open = document.getElementById('inapp-open');
+    if (open && isAndroid) {
+      open.href = 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=' + location.protocol.replace(':', '') + ';package=com.android.chrome;end';
+      open.hidden = false;
+    } else if (open && isIOS) {
+      open.href = url.replace(/^https?:/, 'x-safari-https:');
+      open.textContent = 'Ouvrir dans Safari';
+      open.hidden = false;
+    }
+    document.getElementById('inapp-copy')?.addEventListener('click', async () => {
+      const ok = await copyText(url);
+      const done = document.getElementById('inapp-copied');
+      if (done) { done.hidden = false; if (!ok) done.textContent = 'Copiez ce lien : ' + url; }
+    });
+  }
+  // Arrivée depuis le navigateur de Facebook (?guide=1) : on reprend le guide là où il en était.
+  if (guide && !standalone && !inApp && new URLSearchParams(location.search).has('guide')) {
+    window.addEventListener('load', () => { if (!guide.open) guide.showModal(); });
+  }
+  // Android : vrai bouton « Installer » quand Chrome le permet.
+  const guideInstall = document.getElementById('guide-install');
+  window.addEventListener('beforeinstallprompt', () => {
+    if (!guideInstall) return;
+    guideInstall.hidden = false;
+    document.getElementById('guide-install-manual').hidden = true;
+  });
+  guideInstall?.addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    if (installBtn) installBtn.hidden = true;
+    if (choice.outcome === 'accepted') markInstalled();
+  });
+  function markInstalled() {
+    if (guideInstall) guideInstall.hidden = true;
+    const manual = document.getElementById('guide-install-manual');
+    if (manual) manual.hidden = true;
+    const done = document.getElementById('guide-installed');
+    if (done) done.hidden = false;
+  }
+  window.addEventListener('appinstalled', markInstalled);
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+      const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e2) { /* rien */ }
+      t.remove();
+      return ok;
+    }
+  }
 
   // --- Mesure d'audience anonyme : « combien de personnes ont vu l'instant » ---
   // Un numéro au hasard propre à l'appareil, gardé sur le téléphone, jamais partagé avec un autre site.
@@ -64,32 +144,46 @@
   const api = (body) => fetch('/api/subscribe.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
   async function initNotify() {
+    if (!vapid) guideNotify('none');
     if (!notify || !vapid) return;
     const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    if (!pushOk || !vapid) { guideNotify('none'); }
     if (!pushOk) {
-      if (isIOS && !standalone) { notify.hidden = false; show('notify-ios'); }
+      if (isIOS && !standalone && !inApp && !guide) { notify.hidden = false; show('notify-ios'); }
       return;
     }
     notify.hidden = false;
-    if (Notification.permission === 'denied') return show('notify-denied');
+    if (Notification.permission === 'denied') { guideNotify('denied'); return show('notify-denied'); }
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
-    if (sub) { api({ endpoint: sub.endpoint }); show('notify-state'); } else show('notify-on');
+    if (sub) { api({ endpoint: sub.endpoint }); show('notify-state'); guideNotify('done'); } else { show('notify-on'); guideNotify('on'); }
   }
 
-  document.getElementById('notify-on')?.addEventListener('click', async () => {
+  // Boutons de rappel du guide : même état que le bouton principal
+  const guideNotify = (state) => document.querySelectorAll('[data-notify-on]').forEach((b) => {
+    const li = b.parentElement;
+    li.hidden = state === 'none';
+    b.hidden = state !== 'on';
+    li.querySelector('[data-notify-done]')?.toggleAttribute('hidden', state !== 'done');
+    li.querySelector('[data-notify-blocked]')?.toggleAttribute('hidden', state !== 'denied');
+  });
+
+  async function enableNotify() {
     try {
       const perm = await Notification.requestPermission();
-      if (perm !== 'granted') return show(perm === 'denied' ? 'notify-denied' : 'notify-on');
+      if (perm !== 'granted') { guideNotify(perm === 'denied' ? 'denied' : 'on'); return show(perm === 'denied' ? 'notify-denied' : 'notify-on'); }
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapid) });
       const res = await api({ endpoint: sub.endpoint });
       if (!res.ok) throw new Error('serveur');
       show('notify-state');
+      guideNotify('done');
     } catch (e) {
       alert("Impossible d'activer les notifications sur cet appareil.");
     }
-  });
+  }
+  document.getElementById('notify-on')?.addEventListener('click', enableNotify);
+  document.querySelectorAll('[data-notify-on]').forEach((b) => b.addEventListener('click', enableNotify));
   document.getElementById('notify-off')?.addEventListener('click', async () => {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
@@ -111,6 +205,16 @@
   });
 
   const dialog = document.getElementById('share-dialog');
+
+  // Petit message temporaire en bas de l'écran
+  function toast(msg) {
+    let el = document.getElementById('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => el.classList.remove('show'), 8000);
+  }
 
   function openShareMenu({ url, title, text }) {
     const u = encodeURIComponent(url);
@@ -141,7 +245,11 @@
       try {
         const file = files.get(btn);
         if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title: data.title, text: (data.text ? data.text + '\n' : '') + data.url });
+          const full = (data.text ? data.text + '\n' : '') + data.url;
+          // Instagram ne garde que l'image : on met le texte dans le presse-papiers pour le coller en légende.
+          // (pas d'await : Safari exige que navigator.share() suive immédiatement le clic)
+          navigator.clipboard?.writeText(full).then(() => toast('Texte copié : si l’appli ne l’a pas repris (Instagram…), collez-le dans la légende.')).catch(() => {});
+          await navigator.share({ files: [file], title: data.title, text: full });
         } else {
           await navigator.share(data);
         }
@@ -153,18 +261,26 @@
     openShareMenu(data);
   });
 
-  // --- Partager l'application (QR code) ---
+  // --- Offrir à un proche : lien d'invitation vers l'application ---
   const qr = document.getElementById('qr-dialog');
+  const giftBtn = document.getElementById('gift-btn');
   document.getElementById('share-app')?.addEventListener('click', () => qr?.showModal());
-  qr?.querySelector('[data-share-app]')?.addEventListener('click', async (ev) => {
-    const d = ev.currentTarget.dataset;
-    const data = { url: d.url, title: d.title, text: d.text };
+  async function gift() {
+    if (!giftBtn) return;
+    const d = giftBtn.dataset;
     if (navigator.share) {
-      try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; }
+      try { await navigator.share({ title: d.title, text: d.text, url: d.url }); return; } catch (e) { if (e.name === 'AbortError') return; }
     }
-    qr.close();
-    openShareMenu(data);
-  });
+    // Pas de partage natif (ordinateur…) : on copie le message avec le lien.
+    if (await copyText(d.text + '\n' + d.url)) {
+      toast('Message copié avec le lien : collez-le dans un SMS, WhatsApp ou un e-mail.');
+    } else {
+      qr?.close();
+      openShareMenu({ url: d.url, title: d.title, text: d.text });
+    }
+  }
+  giftBtn?.addEventListener('click', gift);
+  qr?.querySelector('[data-gift]')?.addEventListener('click', () => { qr.close(); gift(); });
 
   // --- Admin : enregistreur audio (micro du téléphone) ---
   function initRecorder(form) {

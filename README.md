@@ -14,6 +14,8 @@ Hébergée sur **https://sophro.schwaller.fr** (o2switch), déployée automatiqu
   4. sinon un **tirage au hasard** parmi les contenus « au hasard » et les anciens contenus datés, en favorisant ceux qui n'ont pas été montrés depuis longtemps.
   Les contenus de saison ne sortent jamais en dehors de leur période. Le choix est mémorisé : tout le monde voit le même contenu dans la journée (heure de Paris).
 - **Partage** : sur téléphone, le menu de partage natif (WhatsApp, Instagram, Messenger, SMS… avec l'image quand il y en a une) ; sur ordinateur, un menu Facebook / WhatsApp / X / LinkedIn / e-mail / copier le lien.
+  Sous chaque instant (si l'appli n'est pas installée), un encadré **« Recevoir l'instant chaque jour »** ouvre un guide d'installation adapté au téléphone (Android, iPhone, navigateur de Facebook/Instagram, ordinateur → QR code) et propose la notification du matin.
+  Le bouton **« Offrir à un proche »** envoie un message chaleureux avec le lien `/?offert=1` (page d'accueil avec « Un proche vous offre ce moment »).
   Chaque contenu a son lien `/p/<numéro>` avec un aperçu (titre, texte, image) sur les réseaux sociaux ; pour un texte seul, une image est générée automatiquement.
 
 ## Import de contenus (CSV)

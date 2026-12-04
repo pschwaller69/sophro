@@ -238,3 +238,10 @@ function md_fr(string $md): string
     [$m, $d] = array_map('intval', explode('-', $md));
     return $d . ($d === 1 ? 'er' : '') . ' ' . MOIS[$m];
 }
+
+/** Phrase ajoutée à chaque partage pour inviter à installer l'application. */
+function share_invite(): string
+{
+    return '🌿 Un instant de sophrologie chaque jour : n’hésitez pas à installer l’application « '
+        . cfg('site_name') . ' » sur votre téléphone, c’est gratuit.';
+}
