@@ -97,8 +97,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         clear_future_days();
         header('Location: /admin/?ok=1');
         exit;
-    } catch (RuntimeException $e) {
-        $error = $e->getMessage();
+    } catch (Throwable $e) {
+        if ($e instanceof RuntimeException) {
+            $error = $e->getMessage();
+        } else {
+            error_log('admin/edit.php: ' . $e);
+            $error = 'Un problème est survenu pendant l’enregistrement. Réessayez ; si cela recommence, essayez avec une autre image.';
+        }
         $c = array_merge($c, $new, ['publish_date' => $_POST['publish_date'] ?? null]);
         if ($new['mode'] === 'yearly') {
             $c['yearly_start'] = $md('ys');
