@@ -54,34 +54,75 @@ function optimize_image(string $path, string $name): string
     if (!function_exists('imagecreatefromstring') || str_ends_with($name, '.gif')) {
         return $name;
     }
+    // Une très grande photo (48 Mpx et plus) peut dépasser la mémoire autorisée et faire planter PHP :
+    // on demande plus de mémoire si besoin, et sinon on garde la photo telle quelle.
+    $size = @getimagesize($path);
+    if (!$size) {
+        return $name;
+    }
+    $need = (int) ($size[0] * $size[1] * 5 * 2.2) + memory_get_usage() + 16 * 1024 * 1024;
+    if ($need > memory_bytes()) {
+        @ini_set('memory_limit', (string) $need);
+        if ($need > memory_bytes()) {
+            return $name;
+        }
+    }
+    try {
+        return resize_image($path, $name);
+    } catch (Throwable $e) {
+        error_log('optimize_image: ' . $e->getMessage());
+        return is_file($path) ? $name : throw new RuntimeException("L'image n'a pas pu être traitée. Essayez une autre photo.");
+    }
+}
+
+function memory_bytes(): int
+{
+    $v = trim((string) ini_get('memory_limit'));
+    if ($v === '' || $v === '-1') {
+        return PHP_INT_MAX;
+    }
+    $n = (int) $v;
+    return match (strtolower(substr($v, -1))) {
+        'g' => $n * 1024 ** 3, 'm' => $n * 1024 ** 2, 'k' => $n * 1024, default => $n,
+    };
+}
+
+function resize_image(string $path, string $name): string
+{
     $img = @imagecreatefromstring((string) file_get_contents($path));
     if (!$img) {
         return $name;
     }
     if (function_exists('exif_read_data') && str_ends_with($name, '.jpg')) {
         $o = (int) (@exif_read_data($path)['Orientation'] ?? 1);
-        $img = match ($o) {
+        $rotated = match ($o) {
             3 => imagerotate($img, 180, 0),
             6 => imagerotate($img, -90, 0),
             8 => imagerotate($img, 90, 0),
             default => $img,
         };
+        if ($rotated) {
+            $img = $rotated;
+        }
     }
     $w = imagesx($img);
     $hgt = imagesy($img);
     $max = 1600;
     if ($w > $max || $hgt > $max) {
         $r = min($max / $w, $max / $hgt);
-        $img = imagescale($img, (int) round($w * $r), (int) round($hgt * $r), IMG_BICUBIC);
+        $img = imagescale($img, (int) round($w * $r), (int) round($hgt * $r), IMG_BICUBIC) ?: $img;
     }
     $newName = preg_replace('/\.\w+$/', '.jpg', $name);
     if (str_ends_with($name, '.png') || str_ends_with($name, '.webp')) {
         // garde la transparence
         imagesavealpha($img, true);
         $newName = preg_replace('/\.\w+$/', '.webp', $name);
-        imagewebp($img, dirname($path) . '/' . $newName, 85);
+        $ok = imagewebp($img, dirname($path) . '/' . $newName, 85);
     } else {
-        imagejpeg($img, dirname($path) . '/' . $newName, 85);
+        $ok = imagejpeg($img, dirname($path) . '/' . $newName, 85);
+    }
+    if (!$ok) {
+        return $name;
     }
     if ($newName !== $name) {
         @unlink($path);

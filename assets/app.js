@@ -254,10 +254,114 @@
       set('ys', s); set('ye', e);
     }));
     initRecorder(form);
-    form.addEventListener('submit', () => {
-      const btn = form.querySelector('button[type=submit]');
+    initUpload(form);
+  }
+
+  // --- Admin : envoi de l'instant (photo réduite dans le navigateur, progression, erreurs claires) ---
+  function initUpload(form) {
+    const btn = form.querySelector('button[type=submit]');
+    const label = btn.textContent;
+    const imgInput = form.querySelector('input[name=image]');
+    const status = document.createElement('p');
+    status.className = 'small upload-status';
+    status.setAttribute('role', 'status');
+    btn.parentNode.after(status);
+    const reset = () => { btn.disabled = false; btn.textContent = label; };
+    const fail = (msg) => {
+      reset();
+      status.className = 'alert error upload-status';
+      status.textContent = msg;
+      status.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+    // Retour arrière du navigateur : le bouton ne doit pas rester bloqué sur « Envoi en cours… »
+    window.addEventListener('pageshow', reset);
+
+    // Photo de téléphone (souvent 3 à 15 Mo) → JPEG de 1600 px max (quelques centaines de Ko), remise à l'endroit.
+    const shrink = async (file) => {
+      if (!file || !/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type) || !window.createImageBitmap) return file;
+      let bmp;
+      try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { return file; }
+      const max = 1600;
+      const r = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      if (r === 1 && file.size < 1.5e6) { bmp.close?.(); return file; }
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bmp.width * r);
+      canvas.height = Math.round(bmp.height * r);
+      const ctx = canvas.getContext('2d');
+      const png = file.type === 'image/png';
+      if (!png) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      bmp.close?.();
+      const type = png ? 'image/webp' : 'image/jpeg';
+      const blob = await new Promise((res) => canvas.toBlob(res, type, 0.85));
+      if (!blob || blob.type !== type || blob.size >= file.size) return file;
+      return new File([blob], file.name.replace(/\.\w+$/, '') + (png ? '.webp' : '.jpg'), { type });
+    };
+
+    form.addEventListener('submit', async (ev) => {
+      if (!window.FormData || !window.XMLHttpRequest) {   // très vieux navigateur : envoi classique
+        btn.disabled = true; btn.textContent = 'Envoi en cours…';
+        return;
+      }
+      ev.preventDefault();
+      if (btn.disabled) return;
       btn.disabled = true;
-      btn.textContent = 'Envoi en cours…';
+      status.className = 'small upload-status';
+      status.textContent = '';
+      const data = new FormData(form);
+      const original = imgInput?.files[0];
+      if (original) {
+        btn.textContent = 'Préparation de l’image…';
+        try {
+          const small = await shrink(original);
+          if (small !== original) data.set('image', small, small.name);
+        } catch (e) { /* on envoie la photo d'origine */ }
+      }
+      const expired = 'Votre connexion à l’administration a expiré. Ouvrez l’administration dans un autre onglet pour vous reconnecter, puis revenez ici et cliquez à nouveau sur « Enregistrer » : rien n’est perdu.';
+      // Jeton de sécurité périmé (page restée ouverte longtemps) : on en reprend un neuf et on réessaie une fois.
+      const freshToken = async () => {
+        try {
+          const res = await fetch(location.href, { credentials: 'same-origin', cache: 'no-store' });
+          if (!res.ok || !new URL(res.url).pathname.endsWith('/edit.php')) return null;
+          const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+          return doc.querySelector('#edit-form input[name=csrf]')?.value || null;
+        } catch (e) { return null; }
+      };
+      const send = (retry) => {
+        btn.textContent = 'Envoi en cours…';
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', form.getAttribute('action') || location.href);
+        xhr.timeout = 5 * 60 * 1000;
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && e.total > 300000) {
+            const pct = Math.round((e.loaded / e.total) * 100);
+            btn.textContent = pct < 100 ? `Envoi en cours… ${pct} %` : 'Enregistrement…';
+          }
+        };
+        xhr.onload = async () => {
+          const url = new URL(xhr.responseURL || location.href, location.href);
+          if (xhr.status === 200 && url.pathname === '/admin/') {
+            if (url.searchParams.has('ok')) { location.href = url.href; return; }
+            return fail(expired);                       // renvoyée vers la page de connexion
+          }
+          if (xhr.status === 400 && /session/i.test(xhr.responseText) && retry) {
+            const token = await freshToken();
+            if (!token) return fail(expired);
+            form.querySelector('input[name=csrf]').value = token;
+            data.set('csrf', token);
+            return send(false);
+          }
+          if (xhr.status === 413) return fail('Le fichier est trop lourd pour le serveur. Essayez une image ou un audio plus léger.');
+          const doc = new DOMParser().parseFromString(xhr.responseText || '', 'text/html');
+          const msg = doc.querySelector('.alert.error')?.textContent.trim();
+          if (msg && xhr.status < 500) return fail(msg);
+          fail(`Le serveur n’a pas pu enregistrer l’instant (erreur ${xhr.status}). Réessayez ; si cela recommence, essayez avec une autre image.`);
+        };
+        xhr.onerror = () => fail('La connexion a été interrompue pendant l’envoi. Vérifiez le réseau (Wi-Fi ou 4G) puis cliquez à nouveau sur « Enregistrer » : rien n’est perdu.');
+        xhr.ontimeout = () => fail('L’envoi prend trop de temps (connexion lente ?). Réessayez, de préférence en Wi-Fi.');
+        xhr.send(data);
+      };
+      send(true);
     });
   }
 })();
