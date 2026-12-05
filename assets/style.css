@@ -226,3 +226,12 @@ body.public .recent a:hover { background: color-mix(in srgb, var(--card) 80%, tr
 .sd-bar { height: 6px; border-radius: 99px; background: var(--bg2); margin: 6px 0 4px; overflow: hidden; }
 .sd-bar span { display: block; height: 100%; background: var(--violet); border-radius: 99px; }
 .sd-detail a { color: inherit; }
+
+/* Vidéo de l'instant */
+.row-actions { display: flex; gap: 6px; }
+.video-dialog { width: min(94vw, 420px); }
+.video-dialog progress { width: 100%; height: 10px; accent-color: var(--green); }
+.video-dialog video { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 14px; background: var(--bg2); margin-bottom: 8px; }
+.video-dialog .share-links { margin-top: 10px; }
+.video-dialog .share-links > [hidden] { display: none; }
+.video-dialog .share-links a { grid-column: 1 / -1; }
