@@ -60,6 +60,7 @@ page_head($meta, 'public');
     <?= render_content($c) ?>
     <div class="actions">
       <?= share_button($c) ?>
+      <?= video_button($c) ?>
       <?php if ($isPermalink): ?><a class="btn btn-ghost" href="/">Voir l’instant du jour</a><?php endif ?>
     </div>
   <?php else: ?>

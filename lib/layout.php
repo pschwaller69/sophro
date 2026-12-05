@@ -89,6 +89,25 @@ function page_foot(): void
     <button type="button" data-net="copy">Copier le lien</button>
   </div>
 </dialog>
+<dialog id="video-dialog" class="share-dialog video-dialog" data-site="<?= h(cfg('site_name')) ?>" data-tagline="<?= h(cfg('site_tagline')) ?>" data-host="<?= h(parse_url(base_url(), PHP_URL_HOST)) ?>" data-src="/assets/video.js?v=<?= asset_version() ?>">
+  <form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
+  <h2>Vidéo de l’instant</h2>
+  <div class="video-progress">
+    <p class="small video-msg" role="status">Préparation…</p>
+    <progress max="100" value="0"></progress>
+    <p class="muted small">La vidéo est fabriquée sur ce téléphone : restez sur cette page.</p>
+  </div>
+  <div class="video-ready" hidden>
+    <video controls playsinline preload="metadata"></video>
+    <p class="muted small video-info"></p>
+    <div class="share-links">
+      <button type="button" data-video-share>Partager la vidéo</button>
+      <a data-video-download download>Télécharger</a>
+    </div>
+    <p class="muted small video-hint">Sur iPhone, « Enregistrer la vidéo » la range dans Photos, prête pour Instagram ou Facebook.</p>
+  </div>
+  <p class="alert error video-error" hidden></p>
+</dialog>
 </body>
 </html>
 <?php
@@ -108,7 +127,7 @@ function inline_css(): string
 function asset_version(): string
 {
     static $v = null;
-    return $v ??= substr(md5((string) @filemtime(ROOT . '/assets/style.css') . (string) @filemtime(ROOT . '/assets/app.js')), 0, 8);
+    return $v ??= substr(md5((string) @filemtime(ROOT . '/assets/style.css') . (string) @filemtime(ROOT . '/assets/app.js') . (string) @filemtime(ROOT . '/assets/video.js')), 0, 8);
 }
 
 /** Bouton de partage : Web Share API sur mobile, sinon menu de réseaux sociaux. */
@@ -124,6 +143,25 @@ function share_button(array $c, string $label = 'Partager', string $class = 'btn
         $c['image'] ? ' data-image="' . h(media_url($c['image'])) . '"' : '',
         '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg>',
         h($label)
+    );
+}
+
+/** Bouton « Vidéo » : photo + audio assemblés en une vidéo MP4 dans le navigateur (seulement si l'instant a un audio). */
+function video_button(array $c, string $label = 'Vidéo', string $class = 'btn btn-ghost'): string
+{
+    if (!$c['audio']) {
+        return '';
+    }
+    return sprintf(
+        '<button type="button" class="%s" data-video data-id="%d" data-audio="%s"%s data-title="%s" data-text="%s" title="Créer une vidéo à partager">%s%s</button>',
+        h($class),
+        (int) $c['id'],
+        h(media_url($c['audio'])),
+        $c['image'] ? ' data-image="' . h(media_url($c['image'])) . '"' : '',
+        h(trim((string) $c['title'])),
+        h(trim((string) $c['body'])),
+        '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 5h11a2 2 0 0 1 2 2v2.5l4-2.5v10l-4-2.5V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/></svg>',
+        $label !== '' ? ' ' . h($label) : ''
     );
 }
 

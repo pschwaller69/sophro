@@ -128,6 +128,7 @@ page_head(['title' => 'Administration', 'noindex' => true], 'admin');
         <p class="muted small">Vu aujourd’hui par <?= $nt ?> <?= $nt > 1 ? 'personnes' : 'personne' ?> · <a href="/admin/stats.php">Statistiques</a></p>
         <div class="actions">
           <?= share_button($todayContent) ?>
+          <?= video_button($todayContent) ?>
           <a class="btn btn-ghost" href="/admin/edit.php?id=<?= (int) $todayContent['id'] ?>">Modifier</a>
         </div>
       <?php else: ?>
@@ -181,7 +182,7 @@ page_head(['title' => 'Administration', 'noindex' => true], 'admin');
               <span class="muted small"><?= $c['shown'] ? 'Montré ' . (int) $c['shown'] . ' fois, dernière fois le ' . h(date_fr((string) $c['last_shown'], false, true)) . ($c['viewers'] ? ' · vu par ' . (int) $c['viewers'] . ((int) $c['viewers'] > 1 ? ' personnes' : ' personne') : '') : 'Jamais montré' ?></span>
             </div>
             <div class="row-actions">
-              <?php if (is_public($c)): ?><?= share_button($c, '', 'icon-btn') ?><?php endif ?>
+              <?php if (is_public($c)): ?><?= share_button($c, '', 'icon-btn') ?><?= video_button($c, '', 'icon-btn') ?><?php endif ?>
             </div>
           </li>
         <?php endforeach ?>

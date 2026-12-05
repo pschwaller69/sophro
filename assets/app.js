@@ -153,6 +153,62 @@
     openShareMenu(data);
   });
 
+  // --- Vidéo de l'instant (photo + audio → MP4 fabriqué sur le téléphone) ---
+  const vdlg = document.getElementById('video-dialog');
+  let videoBusy = false, videoFile = null, videoUrl = null;
+  document.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('[data-video]');
+    if (!btn || !vdlg || videoBusy) return;
+    const $ = (s) => vdlg.querySelector(s);
+    const bar = $('progress'), msg = $('.video-msg'), err = $('.video-error');
+    $('.video-progress').hidden = false; $('.video-ready').hidden = true; err.hidden = true;
+    bar.value = 0; msg.textContent = 'Préparation…';
+    if (videoUrl) { URL.revokeObjectURL(videoUrl); videoUrl = null; }
+    $('video').removeAttribute('src');
+    vdlg.showModal();
+    videoBusy = true;
+    let wake = null;
+    try { wake = await navigator.wakeLock?.request('screen'); } catch (e) { /* l'écran pourra se mettre en veille */ }
+    try {
+      if (!window.SophroVideo) {
+        await new Promise((ok, ko) => {
+          const sc = document.createElement('script');
+          sc.src = vdlg.dataset.src; sc.onload = ok; sc.onerror = ko;
+          document.head.appendChild(sc);
+        });
+      }
+      const d = btn.dataset;
+      videoFile = await window.SophroVideo.make({
+        image: d.image, audio: d.audio, title: d.title, text: d.text, slug: d.id,
+        site: vdlg.dataset.site, tagline: vdlg.dataset.tagline, host: vdlg.dataset.host,
+        onProgress: (p, m) => { bar.value = Math.round(p * 100); if (m) msg.textContent = m + (p > 0 && p < 1 ? ` ${Math.round(p * 100)} %` : ''); },
+      });
+      videoUrl = URL.createObjectURL(videoFile);
+      $('video').src = videoUrl;
+      const dl = $('[data-video-download]');
+      dl.href = videoUrl; dl.download = videoFile.name;
+      const mo = videoFile.size / 1048576;
+      $('.video-info').textContent = `Format ${videoFile.name.split('.').pop().toUpperCase()}, ${mo < 1 ? '< 1' : mo.toFixed(mo < 10 ? 1 : 0).replace('.', ',')} Mo`;
+      const canShare = navigator.canShare && navigator.canShare({ files: [videoFile] });
+      $('[data-video-share]').hidden = !canShare;
+      $('.video-hint').hidden = !(canShare && isIOS);
+      $('.video-progress').hidden = true; $('.video-ready').hidden = false;
+    } catch (e) {
+      console.error(e);
+      $('.video-progress').hidden = true;
+      err.textContent = 'Ce navigateur n’a pas réussi à fabriquer la vidéo. Essayez avec Chrome (Android, ordinateur) ou Safari à jour (iPhone).';
+      err.hidden = false;
+    } finally {
+      videoBusy = false;
+      wake?.release().catch(() => {});
+    }
+  });
+  vdlg?.querySelector('[data-video-share]')?.addEventListener('click', async () => {
+    if (!videoFile) return;
+    try { await navigator.share({ files: [videoFile] }); } catch (e) { /* partage annulé */ }
+  });
+  vdlg?.addEventListener('close', () => { vdlg.querySelector('video')?.pause(); });
+
   // --- Partager l'application (QR code) ---
   const qr = document.getElementById('qr-dialog');
   document.getElementById('share-app')?.addEventListener('click', () => qr?.showModal());
