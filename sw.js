@@ -1,5 +1,5 @@
 // Service worker : permet l'installation et l'affichage hors connexion du dernier contenu consulté.
-const VERSION = 'sophro-v6';
+const VERSION = 'sophro-v7';
 const STATIC = ['/', '/assets/style.css', '/assets/app.js', '/assets/icon.svg', '/assets/fonts/Lora.ttf', '/assets/fonts/Lora-Italic.ttf', '/manifest.webmanifest', '/assets/seasons/printemps.svg', '/assets/seasons/ete.svg', '/assets/seasons/automne.svg', '/assets/seasons/hiver.svg'];
 
 self.addEventListener('install', (e) => {
@@ -25,7 +25,7 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req)
-        .then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); return res; })
+        .then((res) => { if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); } return res; })
         .catch(() => caches.match(req).then((r) => r || caches.match('/')))
     );
     return;
@@ -36,7 +36,8 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       caches.match(req).then((cached) => {
         const net = fetch(req).then((res) => {
-          if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+          const priv = (res.headers.get('Cache-Control') || '').includes('no-store'); // brouillon vu par l'admin
+          if (res.ok && !priv) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
           return res;
         }).catch(() => cached);
         return cached || net;

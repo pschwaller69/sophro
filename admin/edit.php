@@ -6,6 +6,7 @@ require ROOT . '/lib/auth.php';
 require ROOT . '/lib/daily.php';
 require ROOT . '/lib/upload.php';
 require ROOT . '/lib/layout.php';
+require ROOT . '/lib/media.php';
 
 require_admin();
 
@@ -25,10 +26,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
 
     if (($_POST['action'] ?? '') === 'delete' && $c['id']) {
+        db()->prepare('DELETE FROM contents WHERE id = ?')->execute([$c['id']]);
         delete_media($c['image']);
         delete_media($c['audio']);
-        db()->prepare('DELETE FROM contents WHERE id = ?')->execute([$c['id']]);
+        delete_previews((int) $c['id']);
+        sync_private_media();
         clear_future_days();
+        admin_log('Instant supprimé', content_label($c));
         header('Location: /admin/?deleted=1');
         exit;
     }
@@ -43,10 +47,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ];
     $md = fn(string $p) => sprintf('%02d-%02d', (int) ($_POST[$p . '_m'] ?? 1), (int) ($_POST[$p . '_d'] ?? 1));
 
+    $uploadedImage = $uploadedAudio = null;
     try {
         if ($new['mode'] === 'date') {
             $d = (string) ($_POST['publish_date'] ?? '');
-            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) {
+            if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $d, $dm) || !checkdate((int) $dm[2], (int) $dm[3], (int) $dm[1])) {
                 throw new RuntimeException('Choisissez la date de publication.');
             }
             if (isset($_POST['repeat'])) {
@@ -71,11 +76,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $uploadedImage = handle_upload('image', 'image');
         $uploadedAudio = handle_upload('audio', 'audio');
         if ($uploadedImage || isset($_POST['remove_image'])) {
-            delete_media($c['image']);
             $new['image'] = $uploadedImage;
         }
         if ($uploadedAudio || isset($_POST['remove_audio'])) {
-            delete_media($c['audio']);
             $new['audio'] = $uploadedAudio;
         }
         if ($new['title'] === '' && $new['body'] === '' && !$new['image'] && !$new['audio']) {
@@ -93,13 +96,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->prepare('INSERT INTO contents (' . implode(', ', $cols) . ") VALUES ($ph)")->execute($vals);
             $savedId = (int) db()->lastInsertId();
         }
-        reset_today_if_needed(get_content($savedId));
+        // Les anciens fichiers ne sont effacés qu'une fois l'instant bien enregistré
+        foreach (['image', 'audio'] as $k) {
+            if ($c[$k] && $c[$k] !== $new[$k]) {
+                delete_media($c[$k]);
+            }
+        }
+        $saved = get_content($savedId);
+        if (!is_public($saved)) {
+            delete_previews($savedId);
+        }
+        sync_private_media();
+        admin_log($c['id'] ? 'Instant modifié' : 'Instant créé', content_label($saved));
+        reset_today_if_needed($saved);
         clear_future_days();
         header('Location: /admin/?ok=1');
         exit;
     } catch (RuntimeException $e) {
         $error = $e->getMessage();
-        $c = array_merge($c, $new, ['publish_date' => $_POST['publish_date'] ?? null]);
+        delete_media($uploadedImage);
+        delete_media($uploadedAudio);
+        $c = array_merge($c, $new, ['image' => $c['image'], 'audio' => $c['audio'], 'publish_date' => $_POST['publish_date'] ?? null]);
         if ($new['mode'] === 'yearly') {
             $c['yearly_start'] = $md('ys');
             $c['yearly_end'] = $md('ye');
@@ -150,7 +167,7 @@ page_head(['title' => $c['id'] ? 'Modifier l’instant' : 'Nouvel instant', 'noi
         <img src="<?= h(media_url($c['image'])) ?>" alt="" class="preview">
         <label class="inline"><input type="checkbox" name="remove_image"> Retirer l'image</label>
       <?php endif ?>
-      <input type="file" name="image" accept="image/jpeg,image/png,image/webp">
+      <input type="file" name="image" aria-label="Choisir une image" accept="image/jpeg,image/png,image/webp">
     </fieldset>
 
     <fieldset>
@@ -176,7 +193,7 @@ page_head(['title' => $c['id'] ? 'Modifier l’instant' : 'Nouvel instant', 'noi
         <p class="alert error rec-error" hidden></p>
         <p class="muted small">… ou choisir un fichier audio :</p>
       </div>
-      <input type="file" name="audio" accept="audio/*,.mp3,.m4a">
+      <input type="file" name="audio" aria-label="Choisir un fichier audio" accept="audio/*,.mp3,.m4a">
     </fieldset>
 
     <fieldset class="modes">
@@ -186,7 +203,7 @@ page_head(['title' => $c['id'] ? 'Modifier l’instant' : 'Nouvel instant', 'noi
       <label class="radio"><input type="radio" name="mode" value="date" <?= $c['mode'] === 'date' ? 'checked' : '' ?>>
         <span><strong>À une date précise</strong><br><small>Montré ce jour-là, puis il rejoint les instants tirés au hasard.</small></span></label>
       <div class="mode-opts" data-for="date">
-        <input type="date" name="publish_date" value="<?= h($c['publish_date'] ?? date('Y-m-d', strtotime('+1 day'))) ?>">
+        <input type="date" name="publish_date" aria-label="Date de publication" value="<?= h($c['publish_date'] ?? date('Y-m-d', strtotime('+1 day'))) ?>">
         <label class="inline"><input type="checkbox" name="repeat"> Répéter chaque année à cette date <span class="muted">(anniversaire, fête…)</span></label>
       </div>
       <label class="radio"><input type="radio" name="mode" value="yearly" <?= $c['mode'] === 'yearly' ? 'checked' : '' ?>>
@@ -227,7 +244,7 @@ page_head(['title' => $c['id'] ? 'Modifier l’instant' : 'Nouvel instant', 'noi
   </div></form>
 
   <?php if ($c['id']): ?>
-    <form method="post" class="delete-form" onsubmit="return confirm('Supprimer définitivement cet instant ?')">
+    <form method="post" class="delete-form" data-confirm="Supprimer définitivement cet instant ?">
       <?= csrf_field() ?>
       <input type="hidden" name="id" value="<?= (int) $c['id'] ?>">
       <input type="hidden" name="action" value="delete">

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/security.php';
+
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -21,7 +23,13 @@ function start_session(): void
 function is_admin(): bool
 {
     start_session();
-    return !empty($_SESSION['admin']);
+    return !empty($_SESSION['admin']) && hash_equals(session_mark(), (string) ($_SESSION['mark'] ?? ''));
+}
+
+/** Change avec le mot de passe ou la double authentification : les autres appareils connectés sont alors déconnectés. */
+function session_mark(): string
+{
+    return hash('sha256', admin_hash() . '|' . setting('totp_secret'));
 }
 
 function admin_hash(): string
@@ -51,24 +59,79 @@ function login_session(): void
 {
     start_session();
     session_regenerate_id(true);
+    unset($_SESSION['pending_2fa']);
     $_SESSION['admin'] = true;
+    $_SESSION['mark'] = session_mark();
 }
 
-function try_login(string $password): bool
+/** Essai compté ; false si l'adresse en a déjà fait trop (une seule ligne de journal par blocage). */
+function login_allowed(): bool
 {
+    if (rate_ok('login', LOGIN_MAX_FAILURES, LOGIN_WINDOW)) {
+        return true;
+    }
+    $st = db()->prepare("SELECT 1 FROM admin_log WHERE event = 'Connexion bloquée' AND at >= ?");
+    $st->execute([date('Y-m-d H:i:s', time() - LOGIN_WINDOW)]);
+    if (!$st->fetchColumn()) {
+        admin_log('Connexion bloquée', 'trop d’essais');
+    }
+    return false;
+}
+
+/** Première étape. Retourne ok | code (double authentification à finir) | bad | blocked. */
+function try_login(string $password): string
+{
+    if (!login_allowed()) {
+        return 'blocked';
+    }
     $hash = admin_hash();
     if ($hash === '' || !password_verify($password, $hash)) {
+        admin_log('Connexion refusée', 'mot de passe');
         usleep(800000); // ralentit les essais au hasard
-        return false;
+        return 'bad';
     }
+    if (twofa_enabled()) {
+        start_session();
+        session_regenerate_id(true);
+        $_SESSION['pending_2fa'] = ['at' => time(), 'mark' => session_mark()];
+        return 'code';
+    }
+    rate_reset('login');
     login_session();
-    return true;
+    admin_log('Connexion');
+    return 'ok';
+}
+
+/** Le mot de passe vient d'être accepté et le code est attendu (5 minutes au plus). */
+function code_pending(): bool
+{
+    start_session();
+    $p = $_SESSION['pending_2fa'] ?? null;
+    return $p && twofa_enabled() && $p['at'] > time() - 300 && hash_equals(session_mark(), $p['mark']);
+}
+
+/** Deuxième étape. Retourne ok | bad | blocked. */
+function try_code(string $code): string
+{
+    if (!login_allowed()) {
+        return 'blocked';
+    }
+    if (!twofa_check($code)) {
+        admin_log('Connexion refusée', 'code');
+        usleep(800000);
+        return 'bad';
+    }
+    rate_reset('login');
+    login_session();
+    admin_log('Connexion', 'avec code');
+    return 'ok';
 }
 
 function logout(): void
 {
     start_session();
     $_SESSION = [];
+    setcookie(session_name(), '', ['expires' => 1, 'path' => '/', 'secure' => str_starts_with(base_url(), 'https'), 'httponly' => true, 'samesite' => 'Lax']);
     session_destroy();
 }
 

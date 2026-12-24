@@ -12,12 +12,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
     if (cfg('admin_password_hash')) {
         $error = 'Le mot de passe est fixé dans config.local.php sur le serveur et ne peut pas être changé ici.';
+    } elseif (!rate_ok('login', LOGIN_MAX_FAILURES, LOGIN_WINDOW)) {
+        $error = 'Trop d’essais. Réessayez dans 15 minutes.';
     } elseif (!password_verify((string) ($_POST['current'] ?? ''), admin_hash())) {
         usleep(800000);
         $error = 'Le mot de passe actuel est incorrect.';
     } else {
         $error = set_password((string) ($_POST['password'] ?? ''), (string) ($_POST['confirm'] ?? ''));
+        rate_reset('login');
         if (!$error) {
+            login_session(); // cet appareil reste connecté, les autres sont déconnectés
+            admin_log('Mot de passe modifié');
             header('Location: /admin/?pw=1');
             exit;
         }
@@ -44,6 +49,7 @@ page_head(['title' => 'Mot de passe', 'noindex' => true], 'admin');
     <label>Confirmez le nouveau mot de passe
       <input type="password" name="confirm" autocomplete="new-password" minlength="8" required>
     </label>
+    <p class="muted small">Les autres téléphones et ordinateurs connectés à l’administration seront déconnectés.</p>
     <button class="btn">Enregistrer</button>
   </div></form>
 </main>

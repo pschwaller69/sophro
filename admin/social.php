@@ -27,9 +27,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         set_setting('fb_enabled', isset($_POST['fb_enabled']) ? '1' : '0');
         set_setting('ig_enabled', isset($_POST['ig_enabled']) ? '1' : '0');
+        admin_log('Réglages des réseaux modifiés');
         $msg = 'Réglages enregistrés ✔';
     } elseif (($_POST['action'] ?? '') === 'post_now') {
         $c = content_for_day(date('Y-m-d'));
+        admin_log('Publication manuelle sur les réseaux');
         $result = $c ? post_to_socials($c) : ['Aucun instant aujourd\'hui.'];
     }
 }
@@ -87,7 +89,7 @@ page_head(['title' => 'Réseaux sociaux', 'noindex' => true], 'admin');
     <div class="actions"><button class="btn">Enregistrer</button></div>
   </div></form>
 
-  <form method="post" class="center" onsubmit="return confirm('Publier maintenant l’instant du jour sur les réseaux activés ?')">
+  <form method="post" class="center" data-confirm="Publier maintenant l’instant du jour sur les réseaux activés ?">
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="post_now">
     <button class="btn btn-ghost">Publier l’instant du jour maintenant</button>
