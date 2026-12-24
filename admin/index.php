@@ -5,6 +5,8 @@ require dirname(__DIR__) . '/lib/bootstrap.php';
 require ROOT . '/lib/auth.php';
 require ROOT . '/lib/daily.php';
 require ROOT . '/lib/layout.php';
+require ROOT . '/lib/legal.php';
+require ROOT . '/lib/media.php';
 
 $error = null;
 $setup = !password_is_set();
@@ -17,11 +19,20 @@ if ($setup && ($_POST['action'] ?? '') === 'setup') {
     }
 }
 if (!$setup && ($_POST['action'] ?? '') === 'login') {
-    if (try_login((string) ($_POST['password'] ?? ''))) {
+    $r = try_login((string) ($_POST['password'] ?? ''));
+    if ($r === 'ok' || $r === 'code') {
         header('Location: /admin/');
         exit;
     }
-    $error = 'Mot de passe incorrect.';
+    $error = $r === 'blocked' ? 'Trop d’essais. Réessayez dans 15 minutes.' : 'Mot de passe incorrect.';
+}
+if (!$setup && ($_POST['action'] ?? '') === 'code' && code_pending()) {
+    $r = try_code((string) ($_POST['code'] ?? ''));
+    if ($r === 'ok') {
+        header('Location: /admin/');
+        exit;
+    }
+    $error = $r === 'blocked' ? 'Trop d’essais. Réessayez dans 15 minutes.' : 'Code incorrect.';
 }
 
 if (!is_admin()) {
@@ -41,6 +52,12 @@ if (!is_admin()) {
             <input type="password" name="confirm" autocomplete="new-password" minlength="8" required>
           </label>
           <button class="btn">Créer le mot de passe</button>
+        <?php elseif (code_pending()): ?>
+          <input type="hidden" name="action" value="code">
+          <label>Code affiché par votre téléphone <span class="muted">(ou un code de secours)</span>
+            <input type="text" name="code" autocomplete="one-time-code" maxlength="20" required autofocus>
+          </label>
+          <button class="btn">Valider</button>
         <?php else: ?>
           <input type="hidden" name="action" value="login">
           <label>Mot de passe
@@ -59,6 +76,8 @@ if (!is_admin()) {
 if (setting('site_url') !== base_url()) {
     set_setting('site_url', base_url()); // utilisé par la tâche cron pour construire les liens
 }
+
+sync_private_media();
 
 $today = date('Y-m-d');
 $todayContent = content_for_day($today);
@@ -110,7 +129,7 @@ page_head(['title' => 'Administration', 'noindex' => true], 'admin');
 ?>
 <header class="site-header">
   <a href="/admin/" class="brand"><img src="/assets/icon.svg" alt="" width="36" height="36"><span>Administration</span></a>
-  <nav><a href="/" target="_blank">Voir le site</a> · <a href="/admin/stats.php">Statistiques</a> · <a href="/admin/social.php">Réseaux &amp; notifications</a> · <a href="/admin/password.php">Mot de passe</a> · <a href="/admin/logout.php">Déconnexion</a></nav>
+  <nav><a href="/" target="_blank">Voir le site</a> · <a href="/admin/stats.php">Statistiques</a> · <a href="/admin/social.php">Réseaux &amp; notifications</a> · <a href="/admin/security.php">Sécurité</a> · <a href="/admin/legal.php">Mentions légales</a> · <a href="/admin/password.php">Mot de passe</a> · <a href="/admin/logout.php">Déconnexion</a></nav>
 </header>
 
 <main class="wrap wide">
@@ -118,6 +137,9 @@ page_head(['title' => 'Administration', 'noindex' => true], 'admin');
   <?php if (isset($_GET['pw'])): ?><p class="alert ok">Mot de passe modifié ✔</p><?php endif ?>
   <?php if (isset($_GET['ok'])): ?><p class="alert ok">Enregistré ✔</p><?php endif ?>
   <?php if (isset($_GET['deleted'])): ?><p class="alert ok">Instant supprimé.</p><?php endif ?>
+
+  <?php if ($n = recent_failures()): ?><p class="alert error"><?= $n ?> connexion<?= $n > 1 ? 's' : '' ?> refusée<?= $n > 1 ? 's' : '' ?> ces 7 derniers jours. Si ce n’était pas vous, <a href="/admin/security.php">voyez le journal</a> et changez le mot de passe.</p><?php endif ?>
+  <?php if ($missing = legal_missing()): ?><p class="alert error">Mentions légales à compléter (<?= h(mb_strtolower(implode(', ', $missing))) ?>) : <a href="/admin/legal.php">les remplir</a>.</p><?php endif ?>
 
   <div class="admin-grid">
     <section>
@@ -170,7 +192,7 @@ page_head(['title' => 'Administration', 'noindex' => true], 'admin');
       <ul class="content-list">
         <?php foreach ($contents as $c): ?>
           <li class="<?= $c['active'] ? '' : 'draft' ?>">
-            <a class="thumb kind-<?= content_kind($c) ?>" href="/admin/edit.php?id=<?= (int) $c['id'] ?>">
+            <a class="thumb kind-<?= content_kind($c) ?>" aria-hidden="true" tabindex="-1" href="/admin/edit.php?id=<?= (int) $c['id'] ?>">
               <?php if ($c['image']): ?><img src="<?= h(media_url($c['image'])) ?>" alt="" loading="lazy">
               <?php else: ?><span><?= content_kind($c) === 'audio' ? '♪' : '“' ?></span><?php endif ?>
             </a>

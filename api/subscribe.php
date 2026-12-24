@@ -9,6 +9,11 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     exit('{"error":"POST attendu"}');
 }
+require ROOT . '/lib/security.php';
+if (!rate_ok('subscribe', 40, 3600)) {
+    http_response_code(429);
+    exit('{"error":"trop de requêtes"}');
+}
 $in = json_decode((string) file_get_contents('php://input'), true) ?: [];
 try {
     $endpoint = (string) ($in['endpoint'] ?? '');

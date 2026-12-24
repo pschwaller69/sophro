@@ -12,6 +12,7 @@ $GLOBALS['CONFIG'] = array_merge([
     'site_tagline'        => 'Un instant de sophrologie, chaque jour',
     'site_url'            => '',      // ex. https://sophro.schwaller.fr (détecté automatiquement si vide)
     'notify_label'        => '7 h 30',   // heure affichée sur le bouton de notification (l'heure réelle est celle de la tâche cron)
+    'backup_dir'          => '',      // facultatif : dossier des sauvegardes (par défaut ../sophro-sauvegardes, hors du site)
     'admin_password_hash' => '',      // facultatif : sinon le mot de passe est créé depuis /admin/ et stocké en base
 ], is_file($__cfgFile) ? (array) require $__cfgFile : []);
 
@@ -114,6 +115,18 @@ function migrate(PDO $pdo): void
         CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS rate_limits (
+            action TEXT NOT NULL,                        -- login | hit | subscribe
+            client TEXT NOT NULL,                        -- adresse hachée, effacée après un jour
+            at     INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS rate_limits_client ON rate_limits(action, client, at);
+        CREATE TABLE IF NOT EXISTS admin_log (
+            id     INTEGER PRIMARY KEY AUTOINCREMENT,
+            at     TEXT NOT NULL,
+            event  TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT ''
         );
     ");
     // Colonnes ajoutées après la première version

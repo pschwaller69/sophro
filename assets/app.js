@@ -32,9 +32,13 @@
   if (viewed) {
     let vid = '';
     try {
+      const since = Number(localStorage.getItem('sophro-vid-date'));
+      if (since && Date.now() - since > 395 * 864e5) localStorage.removeItem('sophro-vid'); // nouveau numéro après 13 mois
+      if (localStorage.getItem('sophro-vid') && !since) localStorage.setItem('sophro-vid-date', Date.now());
       vid = localStorage.getItem('sophro-vid') || '';
-      if (!vid) { vid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('sophro-vid', vid); }
-    } catch (e) { /* navigation privée : non compté */ }
+      if (localStorage.getItem('sophro-non-compte')) throw new Error('refus');
+      if (!vid) { vid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('sophro-vid', vid); localStorage.setItem('sophro-vid-date', Date.now()); }
+    } catch (e) { vid = ''; /* navigation privée ou refus : non compté */ }
     const src = new URLSearchParams(location.search).get('source');
     const body = JSON.stringify({
       p: Number(viewed.dataset.view), kind: viewed.dataset.viewKind, v: vid,
@@ -42,6 +46,29 @@
     });
     if (vid) fetch('/api/hit.php', { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(() => {});
   }
+
+  // --- Page confidentialité : ne plus être compté ---
+  const optout = document.getElementById('optout');
+  if (optout) {
+    const paint = () => {
+      const off = !!localStorage.getItem('sophro-non-compte');
+      document.getElementById('optout-state').textContent = off ? 'Vos visites ne sont plus comptées sur cet appareil.' : 'Vos visites sont comptées, sans savoir qui vous êtes.';
+      optout.textContent = off ? 'Compter de nouveau mes visites' : 'Ne plus compter mes visites';
+      optout.hidden = false;
+    };
+    optout.addEventListener('click', () => {
+      if (localStorage.getItem('sophro-non-compte')) localStorage.removeItem('sophro-non-compte');
+      else { localStorage.setItem('sophro-non-compte', '1'); localStorage.removeItem('sophro-vid'); localStorage.removeItem('sophro-vid-date'); }
+      paint();
+    });
+    try { paint(); } catch (e) { /* stockage bloqué : rien n'est compté */ }
+  }
+
+  // --- Confirmation avant une action importante (admin) ---
+  document.addEventListener('submit', (ev) => {
+    const msg = ev.target.dataset?.confirm;
+    if (msg && !confirm(msg)) ev.preventDefault();
+  });
 
   // --- Pastille sur l'icône : on l'enlève dès que l'app est ouverte ---
   const clearBadge = () => {

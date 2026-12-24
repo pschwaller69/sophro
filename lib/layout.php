@@ -76,6 +76,7 @@ function app_version(): string
 function page_foot(): void
 {
     ?>
+<footer class="site-footer"><a href="/confidentialite.php">Mentions légales et confidentialité</a></footer>
 <dialog id="share-dialog" class="share-dialog">
   <form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
   <h2>Partager</h2>
@@ -116,12 +117,13 @@ function share_button(array $c, string $label = 'Partager', string $class = 'btn
 {
     $text = trim((string) $c['title'] !== '' ? $c['title'] : excerpt((string) $c['body'], 200));
     return sprintf(
-        '<button type="button" class="%s" data-share data-url="%s" data-title="%s" data-text="%s"%s>%s %s</button>',
+        '<button type="button" class="%s" data-share data-url="%s" data-title="%s" data-text="%s"%s%s>%s %s</button>',
         h($class),
         h(content_url($c)),
         h(content_label($c)),
         h($text),
         $c['image'] ? ' data-image="' . h(media_url($c['image'])) . '"' : '',
+        $label === '' ? ' aria-label="' . h('Partager « ' . content_label($c) . ' »') . '"' : '',
         '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg>',
         h($label)
     );

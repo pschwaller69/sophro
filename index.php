@@ -52,9 +52,9 @@ page_head($meta, 'public');
 </header>
 
 <main class="wrap"<?php if ($c): ?> data-view="<?= (int) $c['id'] ?>" data-view-kind="<?= $isPermalink ? 'link' : 'today' ?>"<?php endif ?>>
-  <p class="today-label">
+  <h1 class="today-label">
     <?= $isPermalink ? 'Un instant partagé avec vous' : 'L’instant du jour · ' . h(date_fr($today)) ?>
-  </p>
+  </h1>
 
   <?php if ($c): ?>
     <?= render_content($c) ?>

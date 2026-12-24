@@ -74,6 +74,16 @@ Exemple de tâche cron (cPanel → *Tâches cron*, toutes les 15 minutes) :
 cd ~/sophro.schwaller.fr && git pull --ff-only -q
 ```
 
+## Sécurité et sauvegarde
+
+- **Copie automatique** : la tâche cron du matin copie la base dans `~/sophro-sauvegardes/` (hors du site), et garde les 14 dernières. Autre dossier possible : `backup_dir` dans `config.local.php`.
+- **Archive complète** (base, images, audios) : Admin → *Sécurité* → *Télécharger une sauvegarde*. Le jeton Meta et la double authentification n'y sont pas ; elle contient le mot de passe haché, donc à garder dans un endroit privé.
+- **Restaurer** : arrêter la tâche cron, garder une copie de `data/` et `uploads/`, puis supprimer `data/sophro.sqlite-wal` et `data/sophro.sqlite-shm`, et remettre `data/sophro.sqlite` et `uploads/` depuis la sauvegarde.
+- **Connexion** : 8 essais ratés par quart d'heure et par adresse, puis blocage de 15 minutes. Changer le mot de passe déconnecte les autres appareils.
+- **Téléphone et codes de secours perdus** : supprimer la ligne `totp_secret` de la table `settings` (dans `data/sophro.sqlite`).
+- **Brouillons et instants à venir** : leurs images et audios passent par `media.php`, réservé à l'admin.
+- **Mentions légales** : texte dans `confidentialite.php`, coordonnées dans l'admin → *Mentions légales*.
+
 ## Tester en local
 
 ```sh
